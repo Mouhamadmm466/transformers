@@ -572,6 +572,21 @@ class WhisperModelTest(ModelTesterMixin, GenerationTesterMixin, PipelineTesterMi
         with self.assertRaises(ValueError):
             model.generate(input_features, language=["en"] * (input_features.shape[0] + 1))
 
+    def test_detect_language_return_probs(self):
+        config, input_dict = self.model_tester.prepare_config_and_inputs()
+        input_features = input_dict["input_features"]
+        model = WhisperForConditionalGeneration(config).eval().to(torch_device)
+        lang_token_ids = [1, 2, 3]
+        model.generation_config.__setattr__("lang_to_id", {"<|en|>": 1, "<|fr|>": 2, "<|de|>": 3})
+
+        lang_ids = model.detect_language(input_features)
+        lang_ids_with_probs, probs = model.detect_language(input_features, return_probs=True)
+
+        self.assertEqual(probs.shape, (input_features.shape[0], config.vocab_size))
+        self.assertEqual(lang_ids_with_probs.tolist(), lang_ids.tolist())
+        self.assertEqual(probs.argmax(-1).tolist(), lang_ids.tolist())
+        torch.testing.assert_close(probs[:, lang_token_ids].sum(-1), torch.ones_like(probs[:, 0]))
+
     def test_forward_signature(self):
         config, _ = self.model_tester.prepare_config_and_inputs_for_common()
 

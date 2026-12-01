@@ -1629,7 +1629,8 @@ class WhisperGenerationMixin(GenerationMixin):
         encoder_outputs: torch.Tensor | BaseModelOutput | None = None,
         generation_config: GenerationConfig | None = None,
         num_segment_frames: int = 3000,
-    ) -> torch.Tensor:
+        return_probs: bool = False,
+    ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor]:
         """
         Detects language from log-mel input features or encoder_outputs
 
@@ -1653,9 +1654,14 @@ class WhisperGenerationMixin(GenerationMixin):
                 default values, whose documentation should be checked to parameterize generation.
             num_segment_frames (`int`, *optional*, defaults to 3000):
                 The number of log-mel frames the model expects
+            return_probs (`bool`, *optional*, defaults to `False`):
+                Whether or not to also return the probabilities of the language tokens.
 
         Return:
-            A `torch.LongTensor` representing the detected language ids.
+            A `torch.LongTensor` representing the detected language ids. If `return_probs=True`, a tuple of the
+            detected language ids and a float32 `torch.FloatTensor` of shape `(batch_size, vocab_size)` with the
+            probability of each language token in `generation_config.lang_to_id`, indexed by token id. All other
+            tokens have a probability of 0.
         """
         if input_features is None and encoder_outputs is None:
             raise ValueError("You have to specify either `input_features` or `encoder_outputs`")
@@ -1685,6 +1691,9 @@ class WhisperGenerationMixin(GenerationMixin):
         logits[:, non_lang_mask] = -np.inf
 
         lang_ids = logits.argmax(-1)
+
+        if return_probs:
+            return lang_ids, logits.float().softmax(dim=-1)
 
         return lang_ids
 
